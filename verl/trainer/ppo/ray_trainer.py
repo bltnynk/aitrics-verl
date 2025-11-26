@@ -60,6 +60,11 @@ from verl.utils.seqlen_balancing import calculate_workload, get_seqlen_balanced_
 from verl.utils.torch_functional import masked_mean
 from verl.utils.tracking import ValidationGenerationsLogger
 
+from sklearn.metrics import (
+    roc_auc_score, average_precision_score, f1_score,
+    accuracy_score, precision_score, recall_score
+)
+
 
 @dataclass
 class ResourcePoolManager:
@@ -527,6 +532,29 @@ class RayPPOTrainer:
             gen_batch.non_tensor_batch.update(batch.non_tensor_batch)
 
         return gen_batch
+    
+    def _extract_predicted_answer(response: str) -> str:
+        """Extract the predicted answer from the model's response."""
+        response = re.sub(r"\[|\]|\*", "", response)
+        patterns = [
+            r"Final Answer:\s*(.+)",
+            r"Answer:\s*(.+)",
+            r"Result:\s*(.+)",
+            r"Prediction:\s*(.+)"
+        ]
+        for pattern in patterns:
+            match = re.search(pattern, response, re.IGNORECASE | re.MULTILINE)
+            if match:
+                return match.group(1).strip()
+        # Fallback: last line
+        return response.split("\n")[-1]
+    
+    def _safe_compute(name, expr_func, fallback=0.0):
+        try:
+            return float(expr_func())
+        except Exception as e:
+            print(f"[Metric Error] {name}: {e}")
+            return float(fallback)
 
     def _validate(self):
         data_source_lst = []
@@ -667,6 +695,59 @@ class RayPPOTrainer:
             metric_dict["val-aux/num_turns/max"] = sample_turns.max()
             metric_dict["val-aux/num_turns/mean"] = sample_turns.mean()
 
+        total = len(sample_gts)
+        N = self.config.actor_rollout_ref.rollout.val_kwargs.n
+        B = total // N
+
+        final_preds = []
+        final_labels = []
+
+        for gid in range(B):
+            final_labels.append(int(sample_gts[gid * N]))
+            
+            start = gid * N
+            end = start + N
+
+            pred_values = []
+            for out_text in sample_outputs[start:end]:
+                pred_text = _extract_predicted_answer(out_text)
+                m = re.search(r"\d+", pred_text)
+                if m:
+                    v = float(m.group(0))
+                    if v in [0.0, 1.0]:
+                        pred_values.append(v)
+
+            if len(pred_values) == 0:
+                pred_values = [0.0]
+
+            final_preds.append(float(np.mean(pred_values)))
+
+        bin_preds = [1 if p >= 0.5 else 0 for p in final_preds]
+
+        metrics = {
+            'auroc': _safe_compute("auroc", lambda: roc_auc_score(final_labels, final_preds)),
+            'auprc': _safe_compute("auprc", lambda: average_precision_score(final_labels, final_preds)),
+            'f1': _safe_compute("f1", lambda: f1_score(final_labels, bin_preds)),
+            'accuracy': _safe_compute("accuracy", lambda: accuracy_score(final_labels, bin_preds)),
+            'precision': _safe_compute("precision", lambda: precision_score(final_labels, bin_preds)),
+            'recall': _safe_compute("recall", lambda: recall_score(final_labels, bin_preds)),
+            'specificity': _safe_compute("specificity", lambda: recall_score(final_labels, bin_preds, pos_label=0)),
+            'sensitivity': _safe_compute("sensitivity", lambda: recall_score(final_labels, bin_preds, pos_label=1)),
+            'ppv': _safe_compute("ppv", lambda: precision_score(final_labels, bin_preds, pos_label=1)),
+            'npv': _safe_compute("npv", lambda: precision_score(final_labels, bin_preds, pos_label=0)),
+        }
+        
+        metric_dict["val-core/auroc"] = metrics['auroc']
+        metric_dict["val-core/auprc"] = metrics['auprc']
+        metric_dict["val-core/f1"] = metrics['f1']
+        metric_dict["val-core/accuracy"] = metrics['accuracy']
+        metric_dict["val-core/precision"] = metrics['precision']
+        metric_dict["val-core/recall"] = metrics['recall']
+        metric_dict["val-core/specificity"] = metrics['specificity']
+        metric_dict["val-core/sensitivity"] = metrics['sensitivity']
+        metric_dict["val-core/ppv"] = metrics['ppv']
+        metric_dict["val-core/npv"] = metrics['npv']
+        
         return metric_dict
 
     def init_workers(self):
