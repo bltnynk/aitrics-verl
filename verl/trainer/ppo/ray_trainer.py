@@ -249,6 +249,19 @@ def compute_advantage(
         )
         data.batch["advantages"] = advantages
         data.batch["returns"] = returns
+    elif adv_estimator == AdvantageEstimator.WEIGHTED_BINARY_CLASSIFICATION:
+        # Initialize the mask for GRPO calculation
+        grpo_calculation_mask = data.batch["response_mask"]
+
+        # Call compute_grpo_outcome_advantage with parameters matching its definition
+        advantages, returns = core_algos.compute_grpo_outcome_advantage(
+            token_level_rewards=data.batch["token_level_rewards"],
+            response_mask=grpo_calculation_mask,
+            index=data.non_tensor_batch["uid"],
+            norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
+        )
+        data.batch["advantages"] = advantages * data.batch.pop("advantage_weights")
+        data.batch["returns"] = returns
     else:
         # handle all other adv estimator type other than GAE and GRPO
         adv_estimator_fn = core_algos.get_adv_estimator_fn(adv_estimator)
@@ -375,6 +388,14 @@ class RayPPOTrainer:
                 self.processor,
                 max_samples=self.config.data.get("train_max_samples", -1),
             )
+        if self.config.algorithm.adv_estimator == AdvantageEstimator.WEIGHTED_BINARY_CLASSIFICATION:
+            # Check and save the imbalanced label ratio for weighted-adv loss
+            # Note: label should be 0 or 1 to apply this
+            num_positive = sum(int(example["reward_model"]["ground_truth"]) for example in train_dataset)
+            num_negative = len(train_dataset) - num_positive
+            self.imbalance_ratio = num_negative / num_positive if num_positive > 0 else 1.0
+        else:
+            self.imbalance_ratio = None
         if val_dataset is None:
             val_dataset = create_rl_dataset(
                 self.config.data.val_files,
@@ -1409,6 +1430,11 @@ class RayPPOTrainer:
 
                 gen_batch = self._get_gen_batch(batch)
 
+                if self.config.algorithm.adv_estimator == AdvantageEstimator.WEIGHTED_BINARY_CLASSIFICATION:
+                    # Augment data batch with weights for weighted advantage loss
+                    batch.batch["advantage_weights"] = torch.tensor(
+                        [[np.sqrt(self.imbalance_ratio) if sample["ground_truth"] == 1 else 1 / np.sqrt(self.imbalance_ratio)] for sample in batch_dict["reward_model"]]
+                    )
                 # pass global_steps to trace
                 gen_batch.meta_info["global_steps"] = self.global_steps
                 gen_batch_output = gen_batch.repeat(
