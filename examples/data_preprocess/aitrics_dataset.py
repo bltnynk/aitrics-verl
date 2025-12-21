@@ -49,36 +49,36 @@ if __name__ == "__main__":
 
     # 'lighteval/MATH' is no longer available on huggingface.
     # Use mirror repo: DigitalLearningGmbH/MATH-lighteval
-    data_source = "ChuGyouk/1122-aitrics-sfttrainset-processed"
+    data_source = "ChuGyouk/1218-aitrics-verl"
     print(f"Loading the {data_source} dataset from huggingface...", flush=True)
     dataset = datasets.load_dataset(data_source, trust_remote_code=True)
 
     train_dataset = dataset["train"]
-    val_dataset = dataset["validation"]
-    # test_dataset = dataset["test"]
+    # val_dataset = dataset["val"]
+    test_dataset = dataset["test"]
 
     instruction_following = "Let's think step by step and output the final answer within \\boxed{}."
         
     # add a row to each data item that represents a unique id
-    def make_map_fn(split, source):
-        def process_fn(example, idx):
-            messages = example.pop("messages")
-            prompt = messages[:-1]
-            solution = int(messages[-1]["content"][-1])
-            assert solution in [0, 1]
-            data = {
-                "data_source": source,
-                "prompt": prompt,
-                "ability": "medical",
-                "reward_model": {"style": "rule", "ground_truth": solution},
-                "extra_info": {"split": split, "index": idx},
-            }
-            return data
+    # def make_map_fn(split, source):
+    #     def process_fn(example, idx):
+    #         messages = example.pop("messages")
+    #         prompt = messages[:-1]
+    #         solution = int(messages[-1]["content"][-1])
+    #         assert solution in [0, 1]
+    #         data = {
+    #             "data_source": source,
+    #             "prompt": prompt,
+    #             "ability": "medical",
+    #             "reward_model": {"style": "rule", "ground_truth": solution},
+    #             "extra_info": {"split": split, "index": idx},
+    #         }
+    #         return data
 
-        return process_fn
+    #     return process_fn
 
-    train_dataset = train_dataset.map(function=make_map_fn("train", "aitrics-mimic3"), with_indices=True)
-    val_dataset = val_dataset.map(function=make_map_fn("val", "aitrics-mimic3"), with_indices=True)
+    # train_dataset = train_dataset.map(function=make_map_fn("train", "aitrics-mimic3"), with_indices=True)
+    # val_dataset = val_dataset.map(function=make_map_fn("val", "aitrics-mimic3"), with_indices=True)
     # test_dataset = test_dataset.map(function=make_map_fn("test", "aitrics-mimic3"), with_indices=True)
 
     local_dir = args.local_dir
@@ -86,13 +86,13 @@ if __name__ == "__main__":
     
     # Shuffle the dataset with a fixed seed
     train_dataset = train_dataset.shuffle(seed=args.seed)
-    val_dataset = val_dataset.shuffle(seed=args.seed)
-    # test_dataset = test_dataset.shuffle(seed=args.seed)
+    # val_dataset = val_dataset.shuffle(seed=args.seed)
+    test_dataset = test_dataset.shuffle(seed=args.seed)
     # train_subset_1k = train_dataset.select(range(min(10, len(train_dataset))))
 
     train_dataset.to_parquet(os.path.join(local_dir, "train.parquet"))
-    val_dataset.to_parquet(os.path.join(local_dir, "val.parquet"))
-    # test_dataset.to_parquet(os.path.join(local_dir, "test.parquet"))
+    # test_dataset.to_parquet(os.path.join(local_dir, "val.parquet"))
+    test_dataset.to_parquet(os.path.join(local_dir, "test.parquet"))
 
     if hdfs_dir is not None:
         makedirs(hdfs_dir)
