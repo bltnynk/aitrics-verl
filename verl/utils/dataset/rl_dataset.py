@@ -173,8 +173,8 @@ class RLHFDataset(Dataset):
         self.dataframe = self.maybe_filter_out_long_prompts(self.dataframe)
 
     def maybe_filter_out_long_prompts(self, dataframe: datasets.Dataset = None):
-        # filter out too long prompts
-        if self.filter_overlong_prompts:
+        # filter out too long prompts, only applicable to training set
+        if self.filter_overlong_prompts and dataframe["extra_info"]["split"][0] == "train":
             tokenizer = self.tokenizer
             processor = self.processor
             prompt_key = self.prompt_key
