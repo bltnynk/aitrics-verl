@@ -62,6 +62,7 @@ from verl.utils.rollout_skip import RolloutSkip
 from verl.utils.seqlen_balancing import calculate_workload, get_seqlen_balanced_partitions, log_seqlen_unbalance
 from verl.utils.torch_functional import masked_mean
 from verl.utils.tracking import ValidationGenerationsLogger
+from verl.utils.reward_score.aitrics import aitrics_extract_predicted_answer
 from verl.workers.config import FSDPEngineConfig
 from verl.workers.utils.padding import left_right_2_no_padding, no_padding_2_padding
 
@@ -630,22 +631,6 @@ class RayPPOTrainer:
 
         return gen_batch
     
-    def _extract_predicted_answer(response: str) -> str:
-        """Extract the predicted answer from the model's response."""
-        response = re.sub(r"\[|\]|\*", "", response)
-        patterns = [
-            r"Final Answer:\s*(.+)",
-            r"Answer:\s*(.+)",
-            r"Result:\s*(.+)",
-            r"Prediction:\s*(.+)"
-        ]
-        for pattern in patterns:
-            match = re.search(pattern, response, re.IGNORECASE | re.MULTILINE)
-            if match:
-                return match.group(1).strip()
-        # Fallback: last line
-        return response.split("\n")[-1]
-    
     def _safe_compute(name, expr_func, fallback=0.0):
         try:
             return float(expr_func())
@@ -810,7 +795,7 @@ class RayPPOTrainer:
 
             pred_values = []
             for out_text in sample_outputs[start:end]:
-                pred_text = _extract_predicted_answer(out_text)
+                pred_text = aitrics_extract_predicted_answer(out_text)
                 m = re.search(r"\d+", pred_text)
                 if m:
                     v = float(m.group(0))
