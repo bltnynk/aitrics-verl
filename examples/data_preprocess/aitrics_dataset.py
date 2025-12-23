@@ -60,26 +60,18 @@ if __name__ == "__main__":
     instruction_following = "Let's think step by step and output the final answer within \\boxed{}."
         
     # add a row to each data item that represents a unique id
-    # def make_map_fn(split, source):
-    #     def process_fn(example, idx):
-    #         messages = example.pop("messages")
-    #         prompt = messages[:-1]
-    #         solution = int(messages[-1]["content"][-1])
-    #         assert solution in [0, 1]
-    #         data = {
-    #             "data_source": source,
-    #             "prompt": prompt,
-    #             "ability": "medical",
-    #             "reward_model": {"style": "rule", "ground_truth": solution},
-    #             "extra_info": {"split": split, "index": idx},
-    #         }
-    #         return data
+    def make_map_fn(split, source):
+        def process_fn(example, idx):
+            messages = example["prompt"]
+            # Add instruction following
+            messages[0]["content"] += "After the closing </think> tag, output only one of the following responses: \"Final Answer: 0\" to indicate survival, or \"Final Answer: 1\" to indicate mortality."
+            return example
 
-    #     return process_fn
+        return process_fn
 
-    # train_dataset = train_dataset.map(function=make_map_fn("train", "aitrics-mimic3"), with_indices=True)
+    train_dataset = train_dataset.map(function=make_map_fn("train", "aitrics-mimic3"), with_indices=True)
     # val_dataset = val_dataset.map(function=make_map_fn("val", "aitrics-mimic3"), with_indices=True)
-    # test_dataset = test_dataset.map(function=make_map_fn("test", "aitrics-mimic3"), with_indices=True)
+    test_dataset = test_dataset.map(function=make_map_fn("test", "aitrics-mimic3"), with_indices=True)
 
     local_dir = args.local_dir
     hdfs_dir = args.hdfs_dir

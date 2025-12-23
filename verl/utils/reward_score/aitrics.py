@@ -15,6 +15,17 @@ def aitrics_extract_predicted_answer(response: str) -> str:
             if match:
                 return match.group(1).strip()
         # Fallback: last line
+        final_answer_part = response.strip()
+        if "Final Answer:" in final_answer_part:
+            final_answer_part = final_answer_part.split("Final Answer:")[-1].strip()
+            if len(final_answer_part) != 0 and ("0" not in final_answer_part or "1" not in final_answer_part):
+                if "0" in final_answer_part:
+                    return "0"
+                if "1" in final_answer_part:
+                    return "1"
+            else:
+                print("Debug: Empty or Invalid Final Answer.")
+                print(response[-256:])
         return response.split("\n")[-1]
 
 def compute_score(model_output: str, ground_truth: str) -> bool:
@@ -23,18 +34,4 @@ def compute_score(model_output: str, ground_truth: str) -> bool:
     if predicted_answer in ["0", "1"]:
         return float(predicted_answer == ground_truth)
     
-    # Fallback to original method
-    # Extract final answer:
-    retval = 0.0
-    final_answer_part = model_output.strip()
-    assert ground_truth in ["0", "1"]
-    if "</think>" in model_output:
-        final_answer_part = model_output.split("</think>")[-1]
-    if "Final Answer:" in final_answer_part:
-        final_answer_part = final_answer_part.split("Final Answer:")[-1]
-    if final_answer_part[-1] in ["0", "1"]:
-        final_answer = final_answer_part[-1]
-        retval = float(final_answer == ground_truth)
-    else:
-        retval = float(("0" not in final_answer_part or "1" not in final_answer_part) and ground_truth in final_answer_part)
-    return retval
+    return float(("0" not in predicted_answer or "1" not in predicted_answer) and ground_truth in predicted_answer)
