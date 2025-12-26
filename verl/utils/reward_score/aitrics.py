@@ -1,6 +1,13 @@
 
 import re
 
+def _safe_compute(name, expr_func, fallback=0.0):
+    try:
+        return float(expr_func())
+    except Exception as e:
+        print(f"[Metric Error] {name}: {e}")
+        return float(fallback)
+
 def aitrics_extract_predicted_answer(response: str) -> str:
         """Extract the predicted answer from the model's response."""
         response = re.sub(r"\[|\]|\*", "", response)

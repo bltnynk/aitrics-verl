@@ -63,7 +63,7 @@ from verl.utils.rollout_skip import RolloutSkip
 from verl.utils.seqlen_balancing import calculate_workload, get_seqlen_balanced_partitions, log_seqlen_unbalance
 from verl.utils.torch_functional import masked_mean
 from verl.utils.tracking import ValidationGenerationsLogger
-from verl.utils.reward_score.aitrics import aitrics_extract_predicted_answer
+from verl.utils.reward_score.aitrics import aitrics_extract_predicted_answer, _safe_compute
 from verl.workers.config import FSDPEngineConfig
 from verl.workers.utils.padding import left_right_2_no_padding, no_padding_2_padding
 
@@ -631,13 +631,6 @@ class RayPPOTrainer:
             gen_batch.non_tensor_batch.update(batch.non_tensor_batch)
 
         return gen_batch
-    
-    def _safe_compute(name, expr_func, fallback=0.0):
-        try:
-            return float(expr_func())
-        except Exception as e:
-            print(f"[Metric Error] {name}: {e}")
-            return float(fallback)
 
     def _validate(self):
         data_source_lst = []
@@ -802,13 +795,17 @@ class RayPPOTrainer:
                     v = float(m.group(0))
                     if v in [0.0, 1.0]:
                         pred_values.append(v)
+                    else:
+                        pred_values.append(0.5)
+                else:
+                    pred_values.append(0.5)
 
             if len(pred_values) == 0:
-                pred_values = [0.0]
+                pred_values = [0.5]
 
             final_preds.append(float(np.mean(pred_values)))
 
-        bin_preds = [1 if p >= 0.5 else 0 for p in final_preds]
+        bin_preds = [1 if p > 0.5 else 0 for p in final_preds]
 
         metrics = {
             'auroc': _safe_compute("auroc", lambda: roc_auc_score(final_labels, final_preds)),

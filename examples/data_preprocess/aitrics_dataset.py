@@ -55,7 +55,7 @@ if __name__ == "__main__":
 
     train_dataset = dataset["train"]
     # val_dataset = dataset["val"]
-    test_dataset = dataset["test"]
+    test_dataset = dataset["test"].select(range(8))
 
     instruction_following = "Let's think step by step and output the final answer within \\boxed{}."
         
@@ -82,9 +82,9 @@ if __name__ == "__main__":
     test_dataset = test_dataset.shuffle(seed=args.seed)
     # train_subset_1k = train_dataset.select(range(min(10, len(train_dataset))))
 
-    train_dataset.to_parquet(os.path.join(local_dir, "train.parquet"))
+    # train_dataset.to_parquet(os.path.join(local_dir, "train.parquet"))
     # test_dataset.to_parquet(os.path.join(local_dir, "val.parquet"))
-    test_dataset.to_parquet(os.path.join(local_dir, "test.parquet"))
+    test_dataset.to_parquet(os.path.join(local_dir, "test_small.parquet"))
 
     if hdfs_dir is not None:
         makedirs(hdfs_dir)
