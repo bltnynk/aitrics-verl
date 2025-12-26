@@ -396,8 +396,10 @@ class RayPPOTrainer:
             num_positive = sum(int(example["reward_model"]["ground_truth"]) for example in train_dataset)
             num_negative = len(train_dataset) - num_positive
             self.imbalance_ratio = num_negative / num_positive if num_positive > 0 else 1.0
+            print("Imbalance ratio (neg/pos) in training dataset:", self.imbalance_ratio)
         else:
             self.imbalance_ratio = None
+            print("No imbalance ratio needed for adv estimator:", self.config.algorithm.adv_estimator)
         if val_dataset is None:
             val_dataset = create_rl_dataset(
                 self.config.data.val_files,
@@ -1415,8 +1417,12 @@ class RayPPOTrainer:
 
                 if self.config.algorithm.adv_estimator == AdvantageEstimator.WEIGHTED_BINARY_CLASSIFICATION:
                     # Augment data batch with weights for weighted advantage loss
+                    assert self.imbalance_ratio is not None, "imbalance_ratio must be set for weighted advantage estimation."
+                    assert batch_dict["reward_model"][0]["ground_truth"] in ["0", "1"], (
+                        "ground_truth labels in reward_model must be '0' or '1' for weighted advantage estimation."
+                    )
                     batch.batch["advantage_weights"] = torch.tensor(
-                        [[np.sqrt(self.imbalance_ratio) if sample["ground_truth"] == 1 else 1 / np.sqrt(self.imbalance_ratio)] for sample in batch_dict["reward_model"]]
+                        [[np.sqrt(self.imbalance_ratio) if sample["ground_truth"] == "1" else 1 / np.sqrt(self.imbalance_ratio)] for sample in batch_dict["reward_model"]]
                     )
                 # pass global_steps to trace
                 gen_batch.meta_info["global_steps"] = self.global_steps
